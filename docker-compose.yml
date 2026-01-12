@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  cron-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cron-service
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - DB_TYPE=sqlite
+      - DB_PATH=/data/cron-service.db
+      - LOG_LEVEL=info
+      - API_KEY_ENABLED=false
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  cron-service-postgres:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cron-service-postgres
+    ports:
+      - "8081:8080"
+    environment:
+      - PORT=8080
+      - DB_TYPE=postgres
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=cronuser
+      - DB_PASSWORD=cronpass
+      - DB_NAME=cronservice
+      - LOG_LEVEL=info
+      - API_KEY_ENABLED=false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: cron-postgres
+    environment:
+      - POSTGRES_USER=cronuser
+      - POSTGRES_PASSWORD=cronpass
+      - POSTGRES_DB=cronservice
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cronuser"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
